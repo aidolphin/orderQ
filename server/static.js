@@ -48,6 +48,7 @@ export function serveStatic(rootDir, req, res, url) {
       'cache-control': ext === '.html' ? 'no-cache' : 'public, max-age=3600',
       ...securityHeaders(req),
     };
+    if (ext === '.html') headers['content-security-policy'] = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'self'; frame-ancestors 'none'";
     res.writeHead(200, headers);
     res.end(data);
   });

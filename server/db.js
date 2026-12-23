@@ -23,6 +23,40 @@ export function tx(db, fn) {
   }
 }
 
+function hasColumn(db, table, column) {
+  return db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column);
+}
+
+function ensureColumns(db) {
+  const add = (table, column, ddl) => {
+    if (!hasColumn(db, table, column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${ddl}`);
+  };
+  add('orders', 'service_charge', "service_charge REAL NOT NULL DEFAULT 0");
+  add('orders', 'tax', "tax REAL NOT NULL DEFAULT 0");
+  add('orders', 'grand_total', "grand_total REAL NOT NULL DEFAULT 0");
+  add('orders', 'invoice_no', "invoice_no TEXT NOT NULL DEFAULT ''");
+  add('orders', 'payment_ref', "payment_ref TEXT NOT NULL DEFAULT ''");
+  add('orders', 'refund_amount', "refund_amount REAL NOT NULL DEFAULT 0");
+  add('orders', 'refund_reason', "refund_reason TEXT NOT NULL DEFAULT ''");
+  add('orders', 'voided_at', "voided_at TEXT");
+  add('orders', 'closed_at', "closed_at TEXT");
+add('menu', 'sku', "sku TEXT NOT NULL DEFAULT ''");
+  const hadItemIds = hasColumn(db, 'order_items', 'item_id');
+  add('order_items', 'item_id', "item_id TEXT NOT NULL DEFAULT ''");
+  add('expenses', 'created_by', "created_by TEXT");
+  const hadSessionIds = hasColumn(db, 'sessions', 'id');
+  add('sessions', 'id', "id TEXT");
+  if (!hadItemIds) {
+    db.exec(`UPDATE order_items SET item_id = COALESCE((
+      SELECT m.id FROM menu m WHERE m.name = order_items.name AND m.price = order_items.price ORDER BY m.id LIMIT 1
+    ), '') WHERE item_id IS NULL OR item_id = ''`);
+  }
+  if (!hadSessionIds) {
+    db.exec(`UPDATE sessions SET id = 'sess_' || token_hash WHERE id IS NULL OR id = ''`);
+  }
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_sessions_id ON sessions(id)');
+}
+
 export function initDb(db) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (
@@ -104,16 +138,66 @@ export function initDb(db) {
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS audit_logs (
+      id TEXT PRIMARY KEY,
+      at TEXT NOT NULL,
+      user_id TEXT,
+      username TEXT,
+      role TEXT,
+      action TEXT NOT NULL,
+      entity_type TEXT,
+      entity_id TEXT,
+      details TEXT NOT NULL DEFAULT '{}',
+      ip TEXT
+    );
+    CREATE TABLE IF NOT EXISTS settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS restaurant_tables (
+      id TEXT PRIMARY KEY,
+      branch_id TEXT NOT NULL REFERENCES branches(id),
+      name TEXT NOT NULL,
+      seats INTEGER NOT NULL DEFAULT 4,
+      active INTEGER NOT NULL DEFAULT 1
+    );
+    CREATE TABLE IF NOT EXISTS payments (
+      id TEXT PRIMARY KEY,
+      order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+      method TEXT NOT NULL,
+      amount REAL NOT NULL,
+      received REAL,
+      change_amount REAL,
+      reference TEXT NOT NULL DEFAULT '',
+      created_by TEXT,
+      created_at TEXT NOT NULL
+    );
     CREATE INDEX IF NOT EXISTS idx_orders_branch_created ON orders(branch_id, created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
     CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(token_hash);
+    CREATE INDEX IF NOT EXISTS idx_audit_at ON audit_logs(at DESC);
+    CREATE INDEX IF NOT EXISTS idx_audit_entity ON audit_logs(entity_type, entity_id);
+    CREATE INDEX IF NOT EXISTS idx_payments_order ON payments(order_id);
   `);
+
+  ensureColumns(db);
 
   const hasMeta = db.prepare('SELECT value FROM app_meta WHERE key = ?').get('revision');
   if (!hasMeta) {
     db.prepare('INSERT INTO app_meta (key, value) VALUES (?, ?)').run('revision', '1');
     db.prepare('INSERT INTO app_meta (key, value) VALUES (?, ?)').run('updated_at', now());
     db.prepare('INSERT INTO app_meta (key, value) VALUES (?, ?)').run('last_event', 'Initialized');
+  }
+  const hasSettings = db.prepare('SELECT value FROM settings WHERE key = ?').get('service_charge_pct');
+  if (!hasSettings) {
+    const defaults = [
+      ['service_charge_pct', '10'],
+      ['vat_pct', '13'],
+      ['currency', 'NPR'],
+      ['invoice_prefix', 'INV'],
+    ];
+    const ins = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
+    for (const row of defaults) ins.run(...row);
   }
 }
 
@@ -164,4 +248,13 @@ export function seed(db) {
 
 export function cleanSessions(db) {
   db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(now());
+}
+
+export function ensureDefaultAdmin(db) {
+  const username = String(process.env.DEFAULT_ADMIN_USER || 'owner').trim().toLowerCase();
+  const password = String(process.env.DEFAULT_ADMIN_PASSWORD || '1234');
+  const existing = db.prepare('SELECT id FROM users WHERE lower(username)=?').get(username);
+  if (existing) return;
+  db.prepare('INSERT INTO users (id, username, password_hash, role, name, active, created_at) VALUES (?, ?, ?, ?, ?, 1, ?)')
+    .run(uid('u'), username, hashPassword(password), 'Owner', 'Owner', now());
 }

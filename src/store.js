@@ -14,6 +14,9 @@ function normalizeState(raw) {
     customers: Array.isArray(raw?.customers) ? raw.customers : [],
     orders: Array.isArray(raw?.orders) ? raw.orders : [],
     expenses: Array.isArray(raw?.expenses) ? raw.expenses : [],
+    tables: Array.isArray(raw?.tables) ? raw.tables : [],
+    payments: Array.isArray(raw?.payments) ? raw.payments : [],
+    settings: raw?.settings && typeof raw.settings === 'object' ? raw.settings : { serviceChargePct: 10, vatPct: 13, currency: 'NPR', invoicePrefix: 'INV' },
     meta: raw?.meta || { revision: 0, updatedAt: new Date().toISOString(), lastEvent: 'Synced' },
   };
 }

@@ -103,11 +103,21 @@ Do not deploy as static-only hosting: API + DB are required.
         └── orderService.js # order domain logic/metrics
 ```
 
-## Production readiness checklist (next step)
-- Backend: API + Postgres/MySQL, migrations, server-side validation.
-- Auth: real identity provider, hashed passwords, RBAC/permissions, session expiry.
-- Multi-device: real-time sync (WebSocket/SSE), conflict handling, idempotent order IDs.
-- Reliability: backups, audit trail, observability, error reporting.
-- Commerce: payment gateway reconciliation, taxes/discounts/service charges, invoice numbering.
-- Security: HTTPS-only, CSP, rate limiting, input validation, secrets management.
-- QA/CI: automated tests, lint/type checks, release pipeline.
+## Production controls added
+- **Auth/security**: server-side sessions (HTTP-only cookie), role checks, password hashing, login/API rate limits, HTTPS-aware cookies/HSTS/CSP, restricted static serving.
+- **User management**: Owner can create/disable/reset users from Admin page (`/api/users`).
+- **Audit log**: sensitive actions logged to SQLite `audit_logs` and visible in Admin.
+- **Settings**: service charge/VAT/currency/invoice prefix configurable (`/api/settings`), used in order totals/invoice numbers.
+- **Data integrity**: server-side order totals/tax calculation, payment records, additive SQLite schema migrations (`ensureColumns`), WAL mode.
+- **Password migration**: existing PBKDF2 password hashes are verified and automatically rehashed to scrypt on successful login.
+- **Operational APIs**: branches/menu/tables management endpoints + Admin UI.
+- **Backup**: `npm run backup` copies `DB_PATH` (+ WAL/SHM when present) to `backups/`.
+
+## Production deployment checklist
+1. Set env: `PORT`, `DB_PATH=/var/lib/roms/roms.db`, `ALLOW_DEMO_RESET=false`, `SESSION_TTL_HOURS`.
+2. Start behind HTTPS reverse proxy (Nginx/Caddy) forwarding `X-Forwarded-Proto: https`.
+3. Run as service (`systemd`) under non-root user; restrict file permissions on DB.
+4. Change default passwords immediately (Admin/Password). Create real staff users; disable unused accounts.
+5. Schedule backups (`npm run backup`) and test restore on staging.
+6. Monitor `/api/health`, logs, disk usage, and failed logins.
+7. Before public internet exposure: add WAF/CDN, stronger bot protection/captcha for public self-order, and external monitoring.

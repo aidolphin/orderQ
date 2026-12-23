@@ -60,21 +60,22 @@ export function ensureSessionBranch() {
 export function syncOnlinePill() {
   const el = $('#onlinePill');
   if (!el) return;
-  el.textContent = navigator.onLine ? 'Online' : 'Offline';
-  el.style.borderColor = navigator.onLine ? '' : '#f59e0b';
+  const online = navigator.onLine;
+  el.innerHTML = `<span class="online-dot" style="background:${online ? '#22c55e' : '#f59e0b'}"></span><span class="label">${online ? 'Online' : 'Offline'}</span>`;
 }
 
 export function syncLivePill() {
-  const el = $('#livePill');
-  if (!el) return;
-  const t = runtime.state?.meta?.updatedAt ? fmtTime(runtime.state.meta.updatedAt) : '—';
-  const label = runtime.state?.meta?.lastEvent || 'Live';
-  const flash = runtime.sync.flash ? ' flash' : '';
-  el.className = `live-pill${flash}`;
-  el.innerHTML = `<span class="dot" aria-hidden="true"></span><span>${escapeHtml(label)} · ${escapeHtml(t)}</span>`;
+  const at = runtime.state?.meta?.updatedAt ? fmtTime(runtime.state.meta.updatedAt) : 'now';
+  const event = runtime.state?.meta?.lastEvent || 'Synced';
+  for (const id of ['#syncPill', '#syncPillMobile']) {
+    const pill = $(id);
+    if (!pill) continue;
+    pill.title = `${event} · ${at}`;
+    pill.classList.toggle('flash', !!runtime.sync.flash);
+  }
   if (runtime.sync.flash) {
     runtime.sync.flash = false;
-    setTimeout(() => { el.classList.remove('flash'); }, 700);
+    setTimeout(() => { $('#syncPill')?.classList.remove('flash'); $('#syncPillMobile')?.classList.remove('flash'); }, 700);
   }
 }
 

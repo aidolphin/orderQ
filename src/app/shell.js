@@ -1,11 +1,11 @@
 import { $, $$, escapeHtml } from '../utils.js';
-import { APP_NAME, PAGE_ICONS, PAGE_LABELS } from '../config.js';
+import { APP_NAME, PAGE_LABELS, NAV_ICONS } from '../config.js';
 import { api } from '../api.js';
 import { toast, confirmModal } from '../ui.js';
 import { runtime, activeBranch, branches } from './runtime.js';
 import { allowedPages, ensureSessionBranch, syncLivePill, syncOnlinePill } from './helpers.js';
 import { nav } from './nav.js';
-import { startRealtime, stopRealtime, syncNow, refreshState } from './sync.js';
+import { startRealtime, stopRealtime } from './sync.js';
 import { saveSession, clearSession } from '../store.js';
 import { renderFrontDesk } from '../views/frontdesk.js';
 import { renderKitchen } from '../views/kitchen.js';
@@ -13,6 +13,7 @@ import { renderOwner } from '../views/owner.js';
 import { renderOrders } from '../views/orders.js';
 import { renderAccounting } from '../views/accounting.js';
 import { renderBranches } from '../views/branches.js';
+import { renderAdmin } from '../views/admin.js';
 import { openChangePasswordModal } from './modals.js';
 
 const RENDERERS = {
@@ -22,7 +23,10 @@ const RENDERERS = {
   orders: renderOrders,
   accounting: renderAccounting,
   branches: renderBranches,
+  admin: renderAdmin,
 };
+
+let escapeBound = false;
 
 export function renderApp(page) {
   if (!runtime.session) return nav.renderLogin();
@@ -35,9 +39,13 @@ export function renderApp(page) {
   $('#app').innerHTML = `
   <div class="app-shell">
     <aside class="sidebar" id="sidebar">
-      <div class="brand"><div class="brand-mark">R</div><div><h1>${APP_NAME}</h1><p>Restaurant operations</p></div></div>
+      <div class="brand" style="display:flex;align-items:center;gap:6px;padding:4px 4px;margin-bottom:2px">
+        <div class="brand-mark">R</div>
+        <div style="font-weight:800;font-size:13px;letter-spacing:-0.4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${APP_NAME}</div>
+        <button class="btn btn-soft" id="toggleCompact" aria-label="Compact sidebar" style="margin-left:auto;padding:4px 6px;font-size:10px">↨</button>
+      </div>
       <nav class="nav" id="nav">
-        ${pages.map((p) => `<button class="${runtime.page === p ? 'active' : ''}" data-page="${p}"><span class="icon">${PAGE_ICONS[p]}</span><span class="label">${PAGE_LABELS[p]}</span></button>`).join('')}
+        ${pages.map((p) => `<button class="nav-item ${runtime.page === p ? 'active' : ''}" data-page="${p}"><span class="nav-icon">${NAV_ICONS[p]}</span><span class="nav-label">${PAGE_LABELS[p]}</span><span class="nav-indicator"></span></button>`).join('')}
       </nav>
       <div class="sidebar-foot">
         <div class="sync-status">
@@ -46,7 +54,7 @@ export function renderApp(page) {
         </div>
         <small>Signed in as <strong>${escapeHtml(runtime.session.name)}</strong></small><br>
         <small>${escapeHtml(runtime.session.role)}${branch ? ` · ${escapeHtml(branch.name)}` : ''}</small>
-        <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+        <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">
           <button class="btn btn-soft" id="installBtn" style="display:none">Install app</button>
           ${runtime.session.role === 'Owner' ? '<button class="btn" id="resetDemoBtn">Reset demo</button>' : ''}
           <button class="btn" id="changePasswordBtn">Password</button>
@@ -61,18 +69,22 @@ export function renderApp(page) {
         <div class="sync-pill" id="syncPillMobile" title="Live sync status"><span class="sync-dot"></span><span class="label">Live</span></div>
       </div>
       <div class="topbar">
-        <div>
-          <h2 id="pageTitle">${PAGE_LABELS[runtime.page]}</h2>
-          <p id="pageSub">${subtitle(runtime.page)}</p>
+        <div style="display:flex;align-items:center;gap:10px">
+          <button class="hamburger desktop-hamburger" id="hamburgerBtnDesktop" aria-label="Toggle menu"><span></span><span></span><span></span></button>
+          <div>
+            <h2 id="pageTitle">${PAGE_LABELS[runtime.page]}</h2>
+            <p id="pageSub">${subtitle(runtime.page)}</p>
+          </div>
         </div>
         <div class="toolbar">
           <div class="pill">Branch: ${escapeHtml(branch?.name || 'No branch')}</div>
           <div class="pill">${new Date().toLocaleDateString()}</div>
         </div>
       </div>
-      <div id="page"></div>
+      <div id="page" class="page"></div>
     </section>
-  </div>`;
+  </div>
+  <div class="sidebar-backdrop" id="sidebarBackdrop"></div>`;
 
   bindShellEvents();
   syncOnlinePill();
@@ -84,9 +96,37 @@ export function renderApp(page) {
 function bindShellEvents() {
   $$('#nav [data-page]').forEach((button) => button.addEventListener('click', () => {
     nav.navigate(button.dataset.page);
-    $('#sidebar').classList.remove('open');
+    closeSidebar();
   }));
-  $('#hamburgerBtn')?.addEventListener('click', () => $('#sidebar').classList.toggle('open'));
+  const hamburger = $('#hamburgerBtn');
+  const backdrop = $('#sidebarBackdrop');
+  const toggleSidebar = () => {
+    const sidebar = $('#sidebar');
+    const open = sidebar.classList.toggle('open');
+    backdrop.classList.toggle('open', open);
+    document.body.style.overflow = open ? 'hidden' : '';
+  };
+  hamburger?.addEventListener('click', toggleSidebar);
+  const hamburgerDesktop = $('#hamburgerBtnDesktop');
+  hamburgerDesktop?.addEventListener('click', toggleSidebar);
+  backdrop?.addEventListener('click', closeSidebar);
+  const toggleCompact = $('#toggleCompact');
+  if (toggleCompact) {
+    toggleCompact.addEventListener('click', () => {
+      $('#sidebar')?.classList.toggle('compact');
+    });
+  }
+  if (!escapeBound) {
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeSidebar();
+    });
+    escapeBound = true;
+  }
+  function closeSidebar() {
+    $('#sidebar')?.classList.remove('open');
+    backdrop?.classList.remove('open');
+    document.body.style.overflow = '';
+  }
   $('#logoutBtn').onclick = async () => {
     try { await api.logout(); } catch {}
     stopRealtime();
@@ -126,6 +166,7 @@ export function subtitle(page) {
     orders: 'Review and update every order across the workflow.',
     accounting: 'Track payments, outstanding balances, and expenses.',
     branches: 'Compare branch activity and switch active branch.',
+    admin: 'Manage users, settings, menu, and audit logs.',
   };
   return map[page] || 'ROMS operations.';
 }

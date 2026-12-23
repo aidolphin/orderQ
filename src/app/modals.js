@@ -122,11 +122,14 @@ export function openChangePasswordModal() {
 }
 
 export function openReceipt(order) {
+  const service = Number(order.serviceCharge || 0);
+  const tax = Number(order.tax || 0);
   openModal(`
     <div style="text-align:center">
       <div style="font-size:28px;font-weight:800;color:var(--primary)">ROMS</div>
       <div style="color:var(--muted);margin-bottom:8px">Receipt / Kitchen Ticket</div>
       <h3 style="margin:0">${escapeHtml(order.id)}</h3>
+      ${order.invoiceNo ? `<div style="color:var(--muted);font-size:12px;margin-top:4px">Invoice: ${escapeHtml(order.invoiceNo)}</div>` : ''}
     </div>
     <div style="text-align:center;font-size:12px">${escapeHtml(branchName(branches(), order.branch))}<br>${escapeHtml(fmtDateTime(order.createdAt))}</div>
     <div style="margin-top:14px;border-top:1px dashed #cbd5e1;border-bottom:1px dashed #cbd5e1;padding:10px 0">
@@ -139,8 +142,12 @@ export function openReceipt(order) {
     <div style="margin-top:10px">${(order.items || []).map((item) => `<div style="display:flex;justify-content:space-between;gap:12px;margin:6px 0"><span>${escapeHtml(item.name)} × ${item.qty}${item.note ? `<small style="display:block;color:var(--muted)">${escapeHtml(item.note)}</small>` : ''}</span><strong>${money(item.qty * item.price)}</strong></div>`).join('')}</div>
     <div style="display:flex;justify-content:space-between;margin-top:12px"><span>Subtotal</span><strong>${money(order.subtotal ?? order.amount ?? 0)}</strong></div>
     ${Number(order.discount || 0) > 0 ? `<div style="display:flex;justify-content:space-between;margin-top:4px"><span>Discount</span><strong>- ${money(order.discount)}</strong></div>` : ''}
-    <div style="display:flex;justify-content:space-between;margin-top:12px;font-size:18px;font-weight:800"><span>Total</span><span>${money(order.amount)}</span></div>
-    <div style="margin-top:8px;color:var(--muted)"><strong>Payment:</strong> ${escapeHtml(order.payment)} ${order.paid ? '(Paid)' : '(Unpaid)'}${order.paymentReceived != null ? ` · Received ${money(order.paymentReceived)}` : ''}${order.change != null ? ` · Change ${money(order.change)}` : ''}</div>
+    ${service > 0 ? `<div style="display:flex;justify-content:space-between;margin-top:4px"><span>Service charge</span><strong>${money(service)}</strong></div>` : ''}
+    ${tax > 0 ? `<div style="display:flex;justify-content:space-between;margin-top:4px"><span>VAT/Tax</span><strong>${money(tax)}</strong></div>` : ''}
+    <div style="display:flex;justify-content:space-between;margin-top:12px;font-size:18px;font-weight:800"><span>Total</span><span>${money(order.grandTotal ?? order.amount)}</span></div>
+    <div style="margin-top:8px;color:var(--muted)"><strong>Payment:</strong> ${escapeHtml(order.payment)} ${order.paid ? '(Paid)' : '(Unpaid)'}${order.paymentReceived != null ? ` · Received ${money(order.paymentReceived)}` : ''}${order.change != null ? ` · Change ${money(order.change)}` : ''}${order.paymentRef ? ` · Ref ${escapeHtml(order.paymentRef)}` : ''}</div>
+    ${Number(order.refundAmount || 0) > 0 ? `<div style="margin-top:8px;color:#b91c1c"><strong>Refund:</strong> ${money(order.refundAmount)}${order.refundReason ? ` · ${escapeHtml(order.refundReason)}` : ''}</div>` : ''}
     ${order.note ? `<div style="margin-top:10px"><strong>Note:</strong> ${escapeHtml(order.note)}</div>` : ''}
-    <div class="toolbar" style="margin-top:16px"><button class="btn btn-primary" onclick="window.print()">Print</button><button class="btn" data-close>Close</button></div>`);
+    <div class="toolbar" style="margin-top:16px"><button class="btn btn-primary" id="printReceiptBtn">Print</button><button class="btn" data-close>Close</button></div>`);
+  $('#printReceiptBtn').onclick = () => window.print();
 }

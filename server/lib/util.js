@@ -1,4 +1,4 @@
-import crypto from 'node:crypto';
+import crypto, { pbkdf2Sync } from 'node:crypto';
 
 export function now() { return new Date().toISOString(); }
 
@@ -31,11 +31,34 @@ export function hashPassword(password, salt = crypto.randomBytes(16).toString('h
   return `scrypt$${salt}$${hash}`;
 }
 
+export function isScryptHash(stored) {
+  return String(stored || '').startsWith('scrypt$');
+}
+
 export function verifyPassword(password, stored) {
-  const [scheme, salt, hash] = String(stored || '').split('$');
-  if (scheme !== 'scrypt' || !salt || !hash) return false;
-  const actual = Buffer.from(hash, 'hex');
-  const expected = crypto.scryptSync(password, salt, 64);
-  if (actual.length !== expected.length) return false;
-  return crypto.timingSafeEqual(actual, expected);
+  const value = String(stored || '');
+  if (value.startsWith('scrypt$')) {
+    const [scheme, salt, hash] = value.split('$');
+    if (scheme !== 'scrypt' || !salt || !hash) return false;
+    const actual = Buffer.from(hash, 'hex');
+    const expected = crypto.scryptSync(password, salt, 64);
+    if (actual.length !== expected.length) return false;
+    return crypto.timingSafeEqual(actual, expected);
+  }
+
+  // Legacy hashes from the original app: PBKDF2-SHA256, 120k iterations, 32 bytes.
+  if (value.startsWith('pbkdf2$')) {
+    const [, salt, hash] = value.split('$');
+    if (!salt || !hash) return false;
+    try {
+      const actual = Buffer.from(hash, 'hex');
+      const expected = pbkdf2Sync(password, salt, 120_000, actual.length || 32, 'sha256');
+      if (actual.length !== expected.length) return false;
+      return crypto.timingSafeEqual(actual, expected);
+    } catch {
+      return false;
+    }
+  }
+
+  return false;
 }

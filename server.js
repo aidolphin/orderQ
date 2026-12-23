@@ -1,7 +1,7 @@
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openDb, initDb, seed, cleanSessions } from './server/db.js';
+import { openDb, initDb, seed, cleanSessions, ensureDefaultAdmin } from './server/db.js';
 import { handleApi } from './server/routes.js';
 import { serveStatic } from './server/static.js';
 import { log } from './server/lib/http.js';
@@ -13,6 +13,7 @@ const DB_PATH = process.env.DB_PATH || path.join(__dirname, 'data', 'roms.db');
 const db = openDb(DB_PATH);
 initDb(db);
 seed(db);
+ensureDefaultAdmin(db);
 cleanSessions(db);
 
 const server = http.createServer(async (req, res) => {

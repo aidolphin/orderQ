@@ -28,15 +28,16 @@ export function rateLimit(req, { key, limit, windowMs }) {
 }
 
 export function securityHeaders(req) {
+  const isSecure = req.headers['x-forwarded-proto'] === 'https' || req.socket?.encrypted || /localhost|127\.0\.0\.1/.test(req.headers.host || '');
   const headers = {
     'x-content-type-options': 'nosniff',
     'x-frame-options': 'DENY',
     'referrer-policy': 'no-referrer',
     'permissions-policy': 'camera=(), microphone=(), geolocation=()',
-    'cross-origin-opener-policy': 'same-origin',
-    'cross-origin-resource-policy': 'same-origin',
   };
-  if (req.headers['x-forwarded-proto'] === 'https' || req.socket?.encrypted) {
+  if (isSecure) {
+    headers['cross-origin-opener-policy'] = 'same-origin';
+    headers['cross-origin-resource-policy'] = 'same-origin';
     headers['strict-transport-security'] = 'max-age=31536000; includeSubDomains';
   }
   return headers;

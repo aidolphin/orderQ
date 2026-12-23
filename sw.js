@@ -1,4 +1,4 @@
-const CACHE = 'roms-pwa-v10';
+const CACHE = 'roms-pwa-v15';
 const ASSETS = [
   './',
   './index.html',
@@ -8,7 +8,6 @@ const ASSETS = [
   './icons/icon.svg',
   './src/app.js',
   './src/config.js',
-  './src/seed.js',
   './src/store.js',
   './src/ui.js',
   './src/utils.js',
@@ -29,6 +28,7 @@ const ASSETS = [
   './src/views/orders.js',
   './src/views/accounting.js',
   './src/views/branches.js',
+  './src/views/admin.js',
 ];
 
 self.addEventListener('install', (event) => {

@@ -84,6 +84,7 @@ export function renderFrontDesk() {
         <div class="summary-row"><span>Items</span><strong id="summaryItems">0</strong></div>
         <div class="summary-row"><span>Subtotal</span><strong id="summarySubtotal">${money(0)}</strong></div>
         <div class="summary-row"><span>Discount</span><strong id="summaryDiscount">${money(0)}</strong></div>
+        <div class="summary-row"><span>Service charge / VAT</span><strong id="summaryTax">Server calc</strong></div>
         <div class="summary-row total"><span>Total</span><strong id="summaryTotal">${money(0)}</strong></div>
       </div>
 

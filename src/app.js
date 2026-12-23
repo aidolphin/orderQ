@@ -28,12 +28,26 @@ function ensureSession() {
   return true;
 }
 
+let navigating = false;
 function navigate(page) {
+  if (navigating) return;
   if (page === 'customer' || location.hash === '#customer') return void renderCustomerOrder();
   if (!ensureSession()) return renderLogin();
   const pages = allowedPages(runtime.session.role);
   runtime.page = pages.includes(page) ? page : pages[0];
-  renderApp(runtime.page);
+  const pageEl = $('#page');
+  if (pageEl && pageEl.parentElement) {
+    navigating = true;
+    pageEl.classList.remove('page');
+    pageEl.classList.add('exit');
+    setTimeout(() => {
+      pageEl.classList.remove('exit');
+      renderApp(runtime.page);
+      navigating = false;
+    }, 180);
+  } else {
+    renderApp(runtime.page);
+  }
 }
 
 function bindGlobalSync() {

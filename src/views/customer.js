@@ -41,8 +41,8 @@ export async function renderCustomerOrder() {
   const total = lines.reduce((sum, line) => sum + line.lineTotal, 0);
 
   root.innerHTML = `
-  <main class="login-shell" style="max-width:980px;grid-template-columns:1fr;">
-    <section class="login-card" style="max-width:980px;">
+  <main class="login-shell customer" style="max-width:1000px;">
+    <section class="login-card customer-card" style="max-width:1000px;">
       <div class="section-title" style="margin-bottom:8px">
         <div class="brand" style="margin:0"><div class="brand-mark">R</div><div><h1>ROMS</h1><p>Customer self-order</p></div></div>
         <div class="toolbar"><a class="btn" href="#">Staff login</a></div>
